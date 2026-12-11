@@ -412,10 +412,37 @@
       return chain.then(function () {
         progress('Reading file ' + (n + 1) + ' of ' + files.length + ' (' + f.name + ')… this can take a few minutes.');
         return readFile(f, true).then(function (x) {
-          out.items = out.items.concat(x.items); out.warnings = out.warnings.concat(x.warnings);
+          x.items.forEach(function (i) { i.file = f.name; }); out.items = out.items.concat(x.items); out.warnings = out.warnings.concat(x.warnings);
         }).catch(function (er) { out.failed.push(f.name + ': ' + er.message); });
       });
     }, Promise.resolve()).then(function () { return out; });
+  }
+
+  // Repeated items wait below the table until they are added (remembered in this browser per saved quotation).
+  function lineKey(l) { return l.item_id || (l.name + ' ' + l.size).trim().toLowerCase(); }
+  function nameKey(l) { return (l.name + ' ' + l.size).trim().toLowerCase(); }
+  // A new item gets its master id on Save, so fall back to name + size.
+  function lineOf(line) { return Q.lines.filter(function (l) { return lineKey(l) === lineKey(line) || nameKey(l) === nameKey(line); })[0]; }
+  function keepHeld() { if (Q.id) try { localStorage.setItem('fv_held_' + Q.id, JSON.stringify(Q.held)); } catch (e) {} }
+  function loadHeld(id) { try { return JSON.parse(localStorage.getItem('fv_held_' + id)) || []; } catch (e) { return []; } }
+  function addHeld(h) {
+    var l = lineOf(h.line);
+    if (l) l.qty = round2((Number(l.qty) || 0) + h.qty); else Q.lines.push(h.line);
+  }
+  function drawHeld() {
+    var box = $('#qheld');
+    box.innerHTML = !Q.held.length ? '' : '<h2 style="margin-top:16px">Repeated items – not added yet (' + Q.held.length + ')</h2><div class="tw"><table><tr><th>Item</th><th>Qty in file</th><th>Qty in quotation</th><th>File</th><th></th></tr>' +
+      Q.held.map(function (h, n) {
+        var l = lineOf(h.line);
+        return '<tr><td>' + esc(h.line.name + ' ' + h.line.size) + '</td><td>' + h.qty + '</td><td>' + (l ? esc(l.qty || 0) : '-') + '</td><td class="muted">' + esc(h.file) + '</td><td><button class="ghost" data-add="' + n + '">Add</button> <button class="link" data-skip="' + n + '">✕</button></td></tr>';
+      }).join('') + '</table></div><button id="qall" style="margin-top:8px">Add repeated items (' + Q.held.length + ')</button><div class="muted">Adding puts the quantity into the same item above.</div>';
+    box.onclick = function (e) {
+      var t = e.target.closest('button'); if (!t) return;
+      if (t.id === 'qall') { Q.held.forEach(addHeld); Q.held = []; }
+      else if (t.dataset.add) addHeld(Q.held.splice(t.dataset.add, 1)[0]);
+      else Q.held.splice(t.dataset.skip, 1);
+      keepHeld(); drawLines(); drawHeld();
+    };
   }
 
   function lineFrom(it) {
@@ -440,6 +467,7 @@
     Promise.all([call('master'), id ? call('getQuote', { id: id }) : null]).then(function (r) {
       M = r[0]; var d = r[1], s = M.settings;
       Q = d || { id: '', client: '', site: '', q_date: today(), markup: s.markup, pump_markup: s.pump_markup, kg_rate: s.kg_rate, terms: s.terms, lines: [] };
+      Q.held = d ? loadHeld(d.id) : [];
       if (d) Q.lines.forEach(function (l) { var it = M.items.filter(function (i) { return i.id === l.item_id; })[0] || {}; l.weight = it.weight_kg; l.fixed = it.s_rate; l.last = it.last_amount; });
       drawQuote();
     }).catch(function (e) { fail('quotes', e); });
@@ -452,11 +480,11 @@
       '<div class="card grid2">' + field('Client *', 'client') + field('Site', 'site') + field('Date', 'q_date', 'date') + field('Profit % (items)', 'markup', 'number') + field('Profit % (pumps)', 'pump_markup', 'number') + field('Pipe rate ₹ per kg', 'kg_rate', 'number') + '</div>' +
       '<div class="card"><h2>Items</h2><input id="qfile" type="file" multiple hidden accept="' + QACC + '"><div class="row" style="justify-content:flex-start"><button id="qup">Upload Excel / PDF / photos</button>' +
       '<select id="qadd" style="width:auto;max-width:280px"><option value="">+ Add from master list…</option>' + opts_ + '</select><button class="ghost" id="qblank">+ New item</button></div>' +
-      '<div id="qmsg"></div><div id="qlines"></div></div>' +
+      '<div id="qmsg"></div><div id="qlines"></div><div id="qheld"></div></div>' +
       '<div class="card"><label>Terms &amp; conditions</label><textarea data-h="terms" rows="6">' + esc(Q.terms) + '</textarea></div>' +
       '<div class="card"><div id="qtot" class="big right"></div><div id="qerr"></div><div class="row" style="justify-content:flex-end;margin-top:8px"><button id="qsave">Save quotation</button>' +
       (Q.id ? '<button class="ghost" id="qx">Excel (for you)</button><button class="ghost" id="qp">PDF (for client)</button>' : '') + '</div></div>');
-    drawLines();
+    drawLines(); drawHeld();
     document.querySelectorAll('[data-h]').forEach(function (el) {
       el.addEventListener('change', function () { Q[el.dataset.h] = el.value; if (/markup|kg_rate/.test(el.dataset.h)) { reprice(); drawLines(); } });
     });
@@ -471,23 +499,24 @@
       var btn = $('#qup'), q = Q; btn.disabled = $('#qsave').disabled = true;
       readFiles(files, function (m) { if (q === Q && document.body.contains(btn)) flash($('#qmsg'), m, 'info'); }).then(function (x) {
         if (q !== Q || !document.body.contains(btn)) return;
-        var added = 0;
+        var added = 0, held = 0;
         x.items.forEach(function (i) {
           var it = M.items.filter(function (m) { return m.id === i.item_id; })[0], l;
           if (it) l = lineFrom(it);
-          else { added++; l = { item_id: '', section: 'supply', name: i.name || i.description, size: i.size, p_rate: i.rate || '', rate: i.rate ? sell(i.rate, 'supply') : '', gst: 18, lump: 0, amount: '' }; }
-          l.qty = i.quantity || ''; Q.lines.push(l);
+          else { l = { item_id: '', section: 'supply', name: i.name || i.description, size: i.size, p_rate: i.rate || '', rate: i.rate ? sell(i.rate, 'supply') : '', gst: 18, lump: 0, amount: '' }; }
+          l.qty = i.quantity || '';
+          var old = lineOf(l);
+          if (!old) { Q.lines.push(l); if (!l.item_id) added++; }
+          else if (!old.lump && l.qty) { Q.held.push({ qty: Number(l.qty), file: i.file, line: l }); held++; }
         });
-        drawLines(); btn.disabled = $('#qsave').disabled = false;
-        var seen = {}, twice = [];
-        Q.lines.forEach(function (l) { var k = (l.name + ' ' + l.size).trim(); if (seen[k.toLowerCase()] === 1) twice.push(k); seen[k.toLowerCase()] = (seen[k.toLowerCase()] || 0) + 1; });
+        keepHeld(); drawLines(); drawHeld(); btn.disabled = $('#qsave').disabled = false;
         flash($('#qmsg'), (x.failed.length ? 'NOT READ – ' + x.failed.join('; ') + '. ' : '') + (files.length - x.failed.length) + ' of ' + files.length + ' files read: ' + x.items.length + ' items, ' + added + ' not in the master list (marked NEW). ' +
-          (twice.length ? 'Listed more than once, please check: ' + twice.join(', ') + '. ' : '') + 'Check every line. ' + x.warnings.join(' '), x.failed.length ? 'err' : 'warn');
+          (held ? held + ' repeated items are NOT added; they are listed below the table. ' : '') + 'Check every line. ' + x.warnings.join(' '), x.failed.length ? 'err' : 'warn');
       });
     });
     $('#qsave').addEventListener('click', function () {
       var b = $('#qsave'); b.disabled = true; b.textContent = 'Saving…'; flash($('#qerr'), '');
-      call('saveQuote', Q).then(function (r) { viewQuote(r.id); }).catch(function (er) { b.disabled = false; b.textContent = 'Save quotation'; flash($('#qerr'), er.message); });
+      call('saveQuote', Q).then(function (r) { Q.id = r.id; keepHeld(); viewQuote(r.id); }).catch(function (er) { b.disabled = false; b.textContent = 'Save quotation'; flash($('#qerr'), er.message); });
     });
     [['#qx', 'quoteXlsx'], ['#qp', 'quotePdf']].forEach(function (p) {
       var b = $(p[0]); if (!b) return;
