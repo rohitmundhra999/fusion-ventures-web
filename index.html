@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Fusion Ventures – Purchase Orders</title>
+  <style>
+  :root { --brand:#b91c1c; --brand-dark:#7f1d1d; --brand-light:#fee2e2; --bg:#f9fafb; --line:#e5e7eb; --muted:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:#111827; font-size:15px; }
+  main { max-width:960px; margin:0 auto; padding:16px 16px 90px; }
+  h1 { font-size:20px; margin:0 0 12px; } h2 { font-size:16px; margin:0 0 8px; }
+  header.top { background:#fff; border-bottom:1px solid var(--line); }
+  header.top .in { max-width:960px; margin:0 auto; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .brand { font-weight:700; color:var(--brand); }
+  nav.desk { display:none; gap:4px; align-items:center; }
+  nav.desk a { padding:6px 12px; border-radius:8px; color:#4b5563; text-decoration:none; font-weight:500; font-size:14px; cursor:pointer; }
+  nav.desk a.on { background:var(--brand-light); color:var(--brand-dark); }
+  nav.bar { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(4,1fr); background:#fff; border-top:1px solid var(--line); }
+  nav.bar a { padding:14px 0; text-align:center; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; }
+  nav.bar a.on { color:var(--brand); }
+  @media (min-width:640px){ nav.desk{display:flex} nav.bar{display:none} .mobnew{display:none} main{padding-bottom:32px} }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  .card.click { cursor:pointer; } .card.click:hover { border-color:var(--brand); }
+  .grid2 { display:grid; gap:12px; grid-template-columns:1fr; } .grid3 { display:grid; gap:8px; grid-template-columns:1fr 1fr 1fr; }
+  @media (min-width:640px){ .grid2{grid-template-columns:1fr 1fr} }
+  label { display:block; font-size:13px; font-weight:600; color:#374151; margin:0 0 4px; }
+  input, select, textarea { width:100%; padding:10px 12px; font-size:16px; border:1px solid #d1d5db; border-radius:8px; background:#fff; font-family:inherit; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 1px var(--brand); }
+  button { font-family:inherit; font-size:15px; font-weight:600; padding:10px 16px; border-radius:8px; border:1px solid transparent; cursor:pointer; background:var(--brand); color:#fff; }
+  button:hover { background:var(--brand-dark); } button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:#fff; color:#374151; border-color:#d1d5db; } button.ghost:hover { background:#f3f4f6; }
+  button.link { background:none; color:var(--brand); padding:4px; font-weight:500; border:0; }
+  button.full { width:100%; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:13px; } .right { text-align:right; } .big { font-size:18px; font-weight:700; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; background:#f3f4f6; color:#374151; }
+  .b-active,.b-delivered{background:#dcfce7;color:#166534} .b-on_hold{background:#fef9c3;color:#854d0e}
+  .b-completed,.b-issued{background:#dbeafe;color:#1e40af} .b-cancelled{background:#fee2e2;color:#991b1b}
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; margin-bottom:12px; }
+  .stats .card { margin:0; } .stats b { display:block; font-size:18px; } .stats span { font-size:12px; color:var(--muted); }
+  .msg { padding:10px 12px; border-radius:8px; font-size:14px; margin:8px 0; }
+  .msg.err { background:#fef2f2; color:#b91c1c; } .msg.warn { background:#fefce8; color:#854d0e; } .msg.info { background:#eff6ff; color:#1e40af; }
+  .msg ul { margin:0; padding-left:18px; }
+  .line { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; min-width:480px; } th { text-align:left; color:var(--muted); font-weight:600; padding:4px 6px 4px 0; border-bottom:1px solid var(--line); }
+  td { padding:8px 6px 8px 0; border-bottom:1px solid #f3f4f6; vertical-align:top; } .tw { overflow-x:auto; }
+  .login { max-width:360px; margin:15vh auto 0; padding:0 16px; }
+  .tags span { display:inline-block; margin:2px 4px 0 0; background:#f3f4f6; border-radius:6px; padding:1px 8px; font-size:12px; }
+</style>
+
+</head>
+<body>
+  <div id="app"></div>
+  <script>window.FV_API_URL = "https://script.google.com/macros/s/AKfycbz--26IGHtP6uXW0kDXJsyGXauLyhuC6Lgsa-M_GqAlE5oAd-sk-ysvwq7aic0vly7h/exec";</script>
+<script>
+(function () {
+  'use strict';
+  var app = document.getElementById('app');
+  var PROJECT_STATUSES = ['active', 'on_hold', 'completed'];
+  var PO_STATUSES = ['draft', 'issued', 'delivered', 'cancelled'];
+  var MAX_BYTES = 7 * 1024 * 1024;
+
+  // ---------- helpers
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function label(s) { s = String(s).replace('_', ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function inr(n) {
+    n = Number(n) || 0; var neg = n < 0, p = Math.abs(n).toFixed(2).split('.'), i = p[0];
+    if (i.length > 3) i = i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + i.slice(-3);
+    return (neg ? '-' : '') + '₹' + i + '.' + p[1];
+  }
+  function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+  function badge(s) { return '<span class="badge b-' + esc(s) + '">' + esc(label(s)) + '</span>'; }
+  function opts(list, sel) { return list.map(function (s) { return '<option value="' + esc(s) + '"' + (s === sel ? ' selected' : '') + '>' + esc(label(s)) + '</option>'; }).join(''); }
+  function $(sel, root) { return (root || document).querySelector(sel); }
+
+  var token = '';
+  try { token = localStorage.getItem('fv_token') || ''; } catch (e) { /* storage may be blocked; stay in memory */ }
+  function saveToken(t) { token = t; try { localStorage.setItem('fv_token', t); } catch (e) {} }
+
+  function send(method, payload) {
+    // Inside Apps Script use google.script.run; on GitHub Pages post to the web app without Google cookies.
+    if (window.google && google.script) {
+      return new Promise(function (resolve, reject) {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).api(token, method, payload);
+      });
+    }
+    return fetch(window.FV_API_URL, {
+      method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: token, method: method, payload: payload }),
+    }).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r.ok) throw new Error(r.error);
+      return r.data;
+    });
+  }
+  function call(method, payload) {
+    return send(method, payload || {}).catch(function (err) {
+      var m = ((err && err.message) || String(err)).replace(/^Error:\s*/, '');
+      if (/Not signed in/.test(m)) { saveToken(''); showLogin(); }
+      throw new Error(m);
+    });
+  }
+
+  // ---------- shell & navigation
+  var NAV = [['dashboard', 'Dashboard'], ['pos', 'POs'], ['projects', 'Projects'], ['vendors', 'Vendors']];
+  var current = 'dashboard';
+
+  function shell(active, html) {
+    var links = NAV.map(function (n) { return '<a data-nav="' + n[0] + '" class="' + (n[0] === active ? 'on' : '') + '">' + n[1] + '</a>'; }).join('');
+    app.innerHTML =
+      '<header class="top"><div class="in"><span class="brand">Fusion Ventures</span>' +
+      '<nav class="desk">' + links + '<a data-nav="new" style="background:#b91c1c;color:#fff">+ New PO</a><a data-act="logout">Sign out</a></nav>' +
+      '<button class="link mobnew" data-nav="new">+ New PO</button></div></header>' +
+      '<main id="view">' + html + '</main><nav class="bar">' + links + '</nav>';
+  }
+  app.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-nav],[data-act]');
+    if (!t) return;
+    if (t.dataset.nav) go(t.dataset.nav, t.dataset.id);
+    else if (t.dataset.act === 'logout') { saveToken(''); showLogin(); }
+  });
+
+  function go(view, id) {
+    current = view;
+    window.scrollTo(0, 0);
+    ({ dashboard: viewDashboard, pos: viewPOs, projects: viewProjects, vendors: viewVendors, new: viewNewPO, po: viewPO })[view](id);
+  }
+  function loading(active) { shell(active, '<p class="muted">Loading…</p>'); }
+  function fail(active, err) { shell(active, '<div class="msg err">' + esc(err.message) + '</div><button class="ghost" data-nav="' + esc(active) + '">Retry</button>'); }
+  function flash(el, msg, kind) { el.innerHTML = msg ? '<div class="msg ' + (kind || 'err') + '">' + esc(msg) + '</div>' : ''; }
+
+  // ---------- login
+  function showLogin(err) {
+    app.innerHTML = '<div class="login"><form id="lf" class="card"><h1 style="color:#b91c1c">Fusion Ventures</h1>' +
+      '<p class="muted">Enter the team password to continue.</p><input id="pw" type="password" placeholder="Password" autofocus>' +
+      '<div id="lerr">' + (err ? '<div class="msg err">' + esc(err) + '</div>' : '') + '</div><br><button class="full">Sign in</button></form></div>';
+    $('#lf').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = $('#lf button'); btn.disabled = true; btn.textContent = 'Signing in…';
+      call('login', { password: $('#pw').value }).then(function (r) { saveToken(r.token); go('dashboard'); })
+        .catch(function (er) { showLogin(er.message); });
+    });
+  }
+
+  // ---------- dashboard
+  function viewDashboard() {
+    loading('dashboard');
+    call('dashboard').then(function (d) {
+      var cards = d.projects.map(function (p) {
+        var st = Object.keys(p.byStatus).map(function (k) { return '<span>' + esc(label(k)) + ': ' + p.byStatus[k] + '</span>'; }).join('');
+        return '<div class="card"><div class="row"><div><b>' + esc(p.name) + '</b><div class="muted">' + esc(p.client) + '</div></div>' + badge(p.status) + '</div>' +
+          '<div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:8px"><div><div class="muted">POs raised</div><b>' + p.count + '</b></div>' +
+          '<div><div class="muted">Total value</div><b>' + inr(p.value) + '</b></div></div>' +
+          '<div style="margin-top:8px;font-size:14px"><span class="muted">Vendors: </span>' + (p.vendors.map(esc).join(', ') || '—') + '</div>' +
+          (p.count ? '<div class="tags">' + st + '</div>' : '') + '</div>';
+      }).join('');
+      shell('dashboard',
+        '<div class="stats"><div class="card"><b>' + d.projects.length + '</b><span>Projects</span></div><div class="card"><b>' + d.totalPOs + '</b><span>POs raised</span></div>' +
+        '<div class="card"><b>' + inr(d.totalValue) + '</b><span>Total value</span></div></div><h1>Projects overview</h1>' +
+        (cards || '<p class="muted">No projects yet. Add one under Projects.</p>'));
+    }).catch(function (e) { fail('dashboard', e); });
+  }
+
+  // ---------- projects
+  function viewProjects() {
+    loading('projects');
+    call('listProjects').then(function (list) {
+      var items = list.map(function (p) {
+        return '<div class="card row"><div><b>' + esc(p.name) + '</b><div class="muted">' + esc([p.client, p.site].filter(String).join(' · ') || '—') + '</div></div>' +
+          '<div class="row">' + badge(p.status) + '<select data-pid="' + esc(p.id) + '" style="width:auto;padding:6px">' + opts(PROJECT_STATUSES, p.status) + '</select></div></div>';
+      }).join('');
+      shell('projects', '<h1>Projects</h1><form id="pf" class="card grid2">' +
+        '<div><label>Project name *</label><input name="name" required></div><div><label>Client</label><input name="client"></div>' +
+        '<div><label>Site</label><input name="site"></div><div><label>Status</label><select name="status">' + opts(PROJECT_STATUSES) + '</select></div>' +
+        '<button style="grid-column:1/-1">Add project</button><div id="perr" style="grid-column:1/-1"></div></form>' + (items || '<p class="muted">No projects yet.</p>'));
+      $('#pf').addEventListener('submit', function (e) {
+        e.preventDefault(); var f = e.target, b = $('button', f); b.disabled = true;
+        call('createProject', formObj(f)).then(function () { viewProjects(); }).catch(function (er) { b.disabled = false; flash($('#perr'), er.message); });
+      });
+      document.querySelectorAll('select[data-pid]').forEach(function (s) {
+        s.addEventListener('change', function () {
+          s.disabled = true;
+          call('setProjectStatus', { id: s.dataset.pid, status: s.value }).then(viewProjects).catch(function (er) { alert(er.message); viewProjects(); });
+        });
+      });
+    }).catch(function (e) { fail('projects', e); });
+  }
+
+  // ---------- vendors
+  function viewVendors() {
+    loading('vendors');
+    call('listVendors').then(function (list) {
+      var items = list.map(function (v) {
+        return '<div class="card"><b>' + esc(v.name) + '</b><div class="muted">' + esc([v.contact_person, v.phone, v.email].filter(String).join(' · ') || '—') + '</div>' +
+          (v.gstin ? '<div class="muted">GSTIN ' + esc(v.gstin) + '</div>' : '') + '</div>';
+      }).join('');
+      shell('vendors', '<h1>Vendors</h1><form id="vf" class="card grid2">' +
+        '<div><label>Vendor name *</label><input name="name" required></div><div><label>Contact person</label><input name="contact_person"></div>' +
+        '<div><label>Phone</label><input name="phone" type="tel"></div><div><label>Email</label><input name="email" type="email"></div>' +
+        '<div><label>GSTIN</label><input name="gstin" maxlength="15"></div><div><label>Address</label><input name="address"></div>' +
+        '<button style="grid-column:1/-1">Add vendor</button><div id="verr" style="grid-column:1/-1"></div></form>' + (items || '<p class="muted">No vendors yet.</p>'));
+      $('#vf').addEventListener('submit', function (e) {
+        e.preventDefault(); var f = e.target, b = $('button', f); b.disabled = true;
+        call('createVendor', formObj(f)).then(function () { viewVendors(); }).catch(function (er) { b.disabled = false; flash($('#verr'), er.message); });
+      });
+    }).catch(function (e) { fail('vendors', e); });
+  }
+  function formObj(form) { var o = {}; new FormData(form).forEach(function (v, k) { o[k] = v; }); return o; }
+
+  // ---------- PO list & detail
+  function viewPOs() {
+    loading('pos');
+    call('listPOs').then(function (list) {
+      var items = list.map(function (p) {
+        return '<div class="card click" data-nav="po" data-id="' + esc(p.id) + '"><div class="row"><b>' + esc(p.po_number) + '</b>' + badge(p.status) + '</div>' +
+          '<div class="muted">' + esc(p.project_name) + ' · ' + esc(p.vendor_name) + '</div><div class="row"><span class="muted">' + esc(p.po_date) + '</span><b>' + inr(p.total) + '</b></div></div>';
+      }).join('');
+      shell('pos', '<div class="row"><h1>Purchase orders</h1><button data-nav="new">+ New PO</button></div>' + (items || '<p class="muted">No purchase orders yet.</p>'));
+    }).catch(function (e) { fail('pos', e); });
+  }
+
+  function b64ToBlob(b64, mime) {
+    var bin = atob(b64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  function download(b64, mime, name) {
+    var url = URL.createObjectURL(b64ToBlob(b64, mime)), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function viewPO(id) {
+    loading('pos');
+    call('getPO', { id: id }).then(function (d) {
+      var po = d.po, v = d.vendor, pr = d.project;
+      var rows = d.items.map(function (i) {
+        return '<tr><td>' + esc(i.description) + '</td><td>' + esc(i.quantity) + ' ' + esc(i.unit) + '</td><td>' + inr(i.rate) + '</td><td class="right">' + inr(i.amount) + '</td></tr>';
+      }).join('');
+      shell('pos',
+        '<div class="row"><div><h1 style="margin:0">' + esc(po.po_number) + '</h1><div class="muted">' + esc(po.po_date) + '</div></div><div class="row">' + badge(po.status) + '<button id="pdf">Download PDF</button></div></div>' +
+        '<div id="perr"></div><div class="card grid2" style="margin-top:12px"><div><b>Vendor</b><br>' + esc(v.name) + '<br>' + esc(v.phone) + (v.gstin ? '<br>GSTIN ' + esc(v.gstin) : '') + '</div>' +
+        '<div><b>Project</b><br>' + esc(pr.name) + '<br>' + esc([pr.client, pr.site].filter(String).join(' · ')) + '</div></div>' +
+        '<div class="card"><div class="tw"><table><tr><th>Item</th><th>Qty</th><th>Rate</th><th class="right">Amount</th></tr>' + rows + '</table></div>' +
+        '<div class="right" style="margin-top:10px"><div>Subtotal: ' + inr(po.subtotal) + '</div><div>GST (' + esc(po.gst_percent) + '%): ' + inr(po.total - po.subtotal) + '</div><div class="big">Total: ' + inr(po.total) + '</div></div></div>' +
+        (po.notes ? '<div class="card"><b>Notes:</b> ' + esc(po.notes) + '</div>' : '') +
+        (po.source_file_id ? '<p><button class="link" id="src">Download source file (' + esc(po.source_file_name) + ')</button></p>' : '') +
+        '<div class="card row"><label style="margin:0">Status</label><select id="st" style="width:auto">' + opts(PO_STATUSES, po.status) + '</select><button class="ghost" id="stb">Update</button></div>');
+      var err = $('#perr');
+      $('#pdf').addEventListener('click', function (e) {
+        var b = e.target; b.disabled = true; b.textContent = 'Preparing…';
+        call('poPdf', { id: id }).then(function (r) { download(r.base64, 'application/pdf', r.name); })
+          .catch(function (er) { flash(err, er.message); }).then(function () { b.disabled = false; b.textContent = 'Download PDF'; });
+      });
+      var src = $('#src');
+      if (src) src.addEventListener('click', function () {
+        call('sourceFile', { id: po.source_file_id }).then(function (r) { download(r.base64, r.mime, r.name); }).catch(function (er) { flash(err, er.message); });
+      });
+      $('#stb').addEventListener('click', function () {
+        call('setPOStatus', { id: id, status: $('#st').value }).then(function () { viewPO(id); }).catch(function (er) { flash(err, er.message); });
+      });
+    }).catch(function (e) { fail('pos', e); });
+  }
+
+  // ---------- new PO: upload -> AI extract -> edit -> save
+  var draft;
+  function blankLine() { return { description: '', quantity: '1', unit: 'nos', rate: '' }; }
+
+  function shrinkImage(file) {
+    if (file.type.indexOf('image/') !== 0 || file.size < 1500000) return Promise.resolve(file);
+    return new Promise(function (resolve) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var s = Math.min(1, 2200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { URL.revokeObjectURL(url); resolve(b ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  function readB64(file) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).split(',')[1] || ''); };
+      r.onerror = function () { reject(new Error('Could not read the file.')); };
+      r.readAsDataURL(file);
+    });
+  }
+
+  function viewNewPO() {
+    loading('new');
+    Promise.all([call('listProjects'), call('listVendors')]).then(function (r) {
+      var projects = r[0].filter(function (p) { return p.status !== 'completed'; }), vendors = r[1];
+      draft = { lines: [blankLine()], source: null, warnings: [], info: '', vendorId: '', projectId: '', gst: '18', notes: '' };
+
+      shell('new',
+        '<h1>New purchase order</h1>' +
+        '<div class="card"><h2>1. Upload requirement sheet or vendor quote</h2><p class="muted">Excel, PDF, JPG/PNG or a photo of a handwritten sheet (max 7 MB). Or skip and type items below.</p>' +
+        '<input id="file" type="file" hidden accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.webp,image/*,application/pdf">' +
+        '<button id="pick" class="full">Choose file / take photo</button><div id="xmsg"></div></div>' +
+        '<div class="card"><h2>2. Review and edit items</h2><p class="muted">AI can make mistakes, especially with handwriting – check every line.</p><div id="lines"></div><button class="ghost" id="add">+ Add item</button></div>' +
+        '<div class="card"><h2>3. Project, vendor and save</h2><div class="grid2">' +
+        '<div><label>Project *</label><select id="proj"><option value="">Select project…</option>' + projects.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select>' + (projects.length ? '' : '<div class="muted" style="color:#b91c1c">Add a project first.</div>') + '</div>' +
+        '<div><label>Vendor *</label><select id="vend"><option value="">Select vendor…</option>' + vendors.map(function (v) { return '<option value="' + esc(v.id) + '">' + esc(v.name) + '</option>'; }).join('') + '</select>' + (vendors.length ? '' : '<div class="muted" style="color:#b91c1c">Add a vendor first.</div>') + '</div>' +
+        '<div><label>GST %</label><input id="gst" inputmode="decimal" value="18"></div><div><label>Notes / terms</label><input id="notes"></div></div>' +
+        '<div class="right" style="margin-top:12px"><div>Subtotal: <span id="sub"></span></div><div>GST: <span id="gsta"></span></div><div class="big">Total: <span id="tot"></span></div></div>' +
+        '<div id="serr"></div><br><button id="save" class="full">Save purchase order</button></div>');
+
+      renderLines();
+      $('#pick').addEventListener('click', function () { $('#file').click(); });
+      $('#add').addEventListener('click', function () { draft.lines.push(blankLine()); renderLines(); });
+      $('#gst').addEventListener('input', function (e) { draft.gst = e.target.value; totals(); });
+      $('#notes').addEventListener('input', function (e) { draft.notes = e.target.value; });
+      $('#proj').addEventListener('change', function (e) { draft.projectId = e.target.value; });
+      $('#vend').addEventListener('change', function (e) { draft.vendorId = e.target.value; });
+      $('#file').addEventListener('change', function (e) { onFile(e, vendors); });
+      $('#save').addEventListener('click', savePO);
+    }).catch(function (e) { fail('new', e); });
+  }
+
+  function renderLines() {
+    $('#lines').innerHTML = draft.lines.map(function (l, i) {
+      return '<div class="line"><input data-i="' + i + '" data-k="description" placeholder="Item description" value="' + esc(l.description) + '">' +
+        '<div class="grid3" style="margin-top:8px"><div><label>Qty</label><input data-i="' + i + '" data-k="quantity" inputmode="decimal" value="' + esc(l.quantity) + '"></div>' +
+        '<div><label>Unit</label><input data-i="' + i + '" data-k="unit" value="' + esc(l.unit) + '"></div>' +
+        '<div><label>Rate (₹)</label><input data-i="' + i + '" data-k="rate" inputmode="decimal" value="' + esc(l.rate) + '"></div></div>' +
+        '<div class="row" style="margin-top:6px"><span class="muted">Amount: <b id="amt' + i + '"></b></span><button class="link" style="color:#b91c1c" data-rm="' + i + '">Remove</button></div></div>';
+    }).join('');
+    document.querySelectorAll('#lines input').forEach(function (inp) {
+      inp.addEventListener('input', function () { draft.lines[+inp.dataset.i][inp.dataset.k] = inp.value; totals(); });
+    });
+    document.querySelectorAll('#lines [data-rm]').forEach(function (b) {
+      b.addEventListener('click', function () { draft.lines.splice(+b.dataset.rm, 1); renderLines(); });
+    });
+    totals();
+  }
+  function totals() {
+    var sub = 0;
+    draft.lines.forEach(function (l, i) {
+      var a = round2((Number(l.quantity) || 0) * (Number(l.rate) || 0)); sub += a;
+      var el = $('#amt' + i); if (el) el.textContent = inr(a);
+    });
+    sub = round2(sub); var tot = round2(sub * (1 + (Number(draft.gst) || 0) / 100));
+    $('#sub').textContent = inr(sub); $('#gsta').textContent = inr(tot - sub); $('#tot').textContent = inr(tot);
+  }
+  function renderXmsg(busy, err) {
+    var h = '';
+    if (busy) h += '<div class="msg info">Reading file with AI… this can take up to a minute.</div>';
+    if (err) h += '<div class="msg err">' + esc(err) + '</div>';
+    if (draft.source) h += '<p class="muted">Read: ' + esc(draft.source.name) + '</p>';
+    if (draft.info) h += '<div class="msg info">' + esc(draft.info) + '</div>';
+    if (draft.warnings.length) h += '<div class="msg warn"><ul>' + draft.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>';
+    $('#xmsg').innerHTML = h;
+  }
+
+  function onFile(e, vendors) {
+    var f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    $('#pick').disabled = true; draft.info = ''; draft.warnings = []; renderXmsg(true);
+    shrinkImage(f).then(function (file) {
+      if (file.size > MAX_BYTES) throw new Error('File is larger than 7 MB. Compress it or split it.');
+      return readB64(file).then(function (b64) { return call('extract', { name: file.name, base64: b64 }); });
+    }).then(function (d) {
+      if (!d.items.length) { renderXmsg(false, 'No items were found in this file. Try a clearer file or add items manually.'); return; }
+      draft.lines = d.items.map(function (i) { return { description: i.description, quantity: String(i.quantity), unit: i.unit, rate: i.rate == null ? '' : String(i.rate) }; });
+      draft.warnings = d.warnings || [];
+      draft.source = { id: d.source_file_id, name: d.source_file_name };
+      if (d.vendor_name) {
+        var vn = d.vendor_name.toLowerCase();
+        var m = vendors.filter(function (v) { var n = v.name.toLowerCase(); return n.indexOf(vn) >= 0 || vn.indexOf(n) >= 0; })[0];
+        if (m) { draft.vendorId = m.id; $('#vend').value = m.id; }
+        else draft.info = 'The quote seems to be from "' + d.vendor_name + '" – add them under Vendors if they are new, then pick them here.';
+      }
+      renderLines(); renderXmsg(false);
+    }).catch(function (er) { renderXmsg(false, er.message); })
+      .then(function () { $('#pick').disabled = false; });
+  }
+
+  function savePO() {
+    var err = $('#serr'), btn = $('#save');
+    if (!draft.projectId || !draft.vendorId) return flash(err, 'Choose a project and a vendor.');
+    btn.disabled = true; btn.textContent = 'Saving…'; flash(err, '');
+    call('savePO', {
+      project_id: draft.projectId, vendor_id: draft.vendorId, gst_percent: draft.gst, notes: draft.notes,
+      source_file_id: draft.source ? draft.source.id : '', source_file_name: draft.source ? draft.source.name : '', items: draft.lines,
+    }).then(function (r) { go('po', r.id); })
+      .catch(function (er) { flash(err, er.message); btn.disabled = false; btn.textContent = 'Save purchase order'; });
+  }
+
+  // ---------- start
+  if (token) go('dashboard'); else showLogin();
+})();
+</script>
+
+</body>
+</html>
