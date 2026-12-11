@@ -18,7 +18,7 @@
   nav.desk { display:none; gap:4px; align-items:center; }
   nav.desk a { padding:6px 12px; border-radius:8px; color:#4b5563; text-decoration:none; font-weight:500; font-size:14px; cursor:pointer; }
   nav.desk a.on { background:var(--brand-light); color:var(--brand-dark); }
-  nav.bar { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(4,1fr); background:#fff; border-top:1px solid var(--line); }
+  nav.bar { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(6,1fr); background:#fff; border-top:1px solid var(--line); }
   nav.bar a { padding:14px 0; text-align:center; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; }
   nav.bar a.on { color:var(--brand); }
   @media (min-width:640px){ nav.desk{display:flex} nav.bar{display:none} .mobnew{display:none} main{padding-bottom:32px} }
@@ -104,7 +104,7 @@
   }
 
   // ---------- shell & navigation
-  var NAV = [['dashboard', 'Dashboard'], ['pos', 'POs'], ['projects', 'Projects'], ['vendors', 'Vendors']];
+  var NAV = [['dashboard', 'Dashboard'], ['quotes', 'Quotes'], ['items', 'Items'], ['pos', 'POs'], ['projects', 'Projects'], ['vendors', 'Vendors']];
   var current = 'dashboard';
 
   function shell(active, html) {
@@ -125,7 +125,7 @@
   function go(view, id) {
     current = view;
     window.scrollTo(0, 0);
-    ({ dashboard: viewDashboard, pos: viewPOs, projects: viewProjects, vendors: viewVendors, new: viewNewPO, po: viewPO })[view](id);
+    ({ dashboard: viewDashboard, pos: viewPOs, projects: viewProjects, vendors: viewVendors, new: viewNewPO, po: viewPO, quotes: viewQuotes, quote: viewQuote, items: viewItems })[view](id);
   }
   function loading(active) { shell(active, '<p class="muted">Loading…</p>'); }
   function fail(active, err) { shell(active, '<div class="msg err">' + esc(err.message) + '</div><button class="ghost" data-nav="' + esc(active) + '">Retry</button>'); }
@@ -389,6 +389,167 @@
       source_file_id: draft.source ? draft.source.id : '', source_file_name: draft.source ? draft.source.name : '', items: draft.lines,
     }).then(function (r) { go('po', r.id); })
       .catch(function (er) { flash(err, er.message); btn.disabled = false; btn.textContent = 'Save purchase order'; });
+  }
+
+  // ---------- item master & quotations
+  var M, Q, QACC = '.xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.webp';
+  var CELL = 'style="padding:6px;font-size:14px;', XMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  function today() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
+  function cost(i, kg) { return i.weight_kg ? round2(i.weight_kg * kg) : i.p_rate; }
+  function sell(p, section) { return Math.round(p * (1 + (Number(section === 'pump' ? Q.pump_markup : Q.markup) || 0) / 100)); }
+  function inp(k, v, w, type, ph) { return '<input data-k="' + k + '" value="' + esc(v === 0 ? '' : v) + '" ' + (type ? 'type="number" step="any" min="0" ' : '') + 'placeholder="' + esc(ph || '') + '" ' + CELL + 'width:' + w + 'px">'; }
+  function readFile(file, match) {
+    return shrinkImage(file).then(function (f) {
+      if (f.size > MAX_BYTES) throw new Error('File is larger than 7 MB.');
+      return readB64(f).then(function (b) { return call('extract', { name: f.name, base64: b, match: match }); });
+    });
+  }
+
+  function lineFrom(it) {
+    var p = cost(it, Q.kg_rate);
+    return { item_id: it.id, section: it.section, name: it.name, size: it.size, qty: '', p_rate: p, rate: it.s_rate || sell(p, it.section), fixed: it.s_rate, weight: it.weight_kg,
+      gst: it.gst, lump: it.lump, amount: '', last: it.last_amount };
+  }
+  function reprice() { Q.lines.forEach(function (l) { if (l.lump) return; if (l.weight) l.p_rate = round2(l.weight * Q.kg_rate); if (!l.fixed && l.p_rate) l.rate = sell(l.p_rate, l.section); }); }
+
+  function viewQuotes() {
+    loading('quotes');
+    call('listQuotes').then(function (list) {
+      shell('quotes', '<div class="row"><h1>Quotations</h1><button data-nav="quote">+ New quotation</button></div>' + (list.map(function (q) {
+        return '<div class="card click" data-nav="quote" data-id="' + esc(q.id) + '"><div class="row"><b>' + esc(q.client) + '</b><b>' + inr(q.total) + '</b></div><div class="muted">' + esc(q.q_number) + ' · ' + esc(q.q_date) + '</div></div>';
+      }).join('') || '<p class="muted">No quotations yet.</p>'));
+    }).catch(function (e) { fail('quotes', e); });
+  }
+
+  function viewQuote(id) {
+    loading('quotes');
+    Promise.all([call('master'), id ? call('getQuote', { id: id }) : null]).then(function (r) {
+      M = r[0]; var d = r[1], s = M.settings;
+      Q = d || { id: '', client: '', site: '', q_date: today(), markup: s.markup, pump_markup: s.pump_markup, kg_rate: s.kg_rate, terms: s.terms, lines: [] };
+      if (d) Q.lines.forEach(function (l) { var it = M.items.filter(function (i) { return i.id === l.item_id; })[0] || {}; l.weight = it.weight_kg; l.fixed = it.s_rate; l.last = it.last_amount; });
+      drawQuote();
+    }).catch(function (e) { fail('quotes', e); });
+  }
+
+  function field(label, key, type) { return '<div><label>' + label + '</label><input data-h="' + key + '" type="' + (type || 'text') + '" value="' + esc(Q[key]) + '"></div>'; }
+  function drawQuote() {
+    var opts_ = M.items.map(function (i) { return '<option value="' + esc(i.id) + '">' + esc(i.name + ' ' + i.size) + '</option>'; }).join('');
+    shell('quotes', '<h1>' + (Q.id ? 'Quotation ' + esc(Q.q_number) : 'New quotation') + '</h1>' +
+      '<div class="card grid2">' + field('Client *', 'client') + field('Site', 'site') + field('Date', 'q_date', 'date') + field('Profit % (items)', 'markup', 'number') + field('Profit % (pumps)', 'pump_markup', 'number') + field('Pipe rate ₹ per kg', 'kg_rate', 'number') + '</div>' +
+      '<div class="card"><h2>Items</h2><input id="qfile" type="file" hidden accept="' + QACC + '"><div class="row" style="justify-content:flex-start"><button id="qup">Upload Excel / PDF / photo</button>' +
+      '<select id="qadd" style="width:auto;max-width:280px"><option value="">+ Add from master list…</option>' + opts_ + '</select><button class="ghost" id="qblank">+ New item</button></div>' +
+      '<div id="qmsg"></div><div id="qlines"></div></div>' +
+      '<div class="card"><label>Terms &amp; conditions</label><textarea data-h="terms" rows="6">' + esc(Q.terms) + '</textarea></div>' +
+      '<div class="card"><div id="qtot" class="big right"></div><div id="qerr"></div><div class="row" style="justify-content:flex-end;margin-top:8px"><button id="qsave">Save quotation</button>' +
+      (Q.id ? '<button class="ghost" id="qx">Excel (for you)</button><button class="ghost" id="qp">PDF (for client)</button>' : '') + '</div></div>');
+    drawLines();
+    document.querySelectorAll('[data-h]').forEach(function (el) {
+      el.addEventListener('change', function () { Q[el.dataset.h] = el.value; if (/markup|kg_rate/.test(el.dataset.h)) { reprice(); drawLines(); } });
+    });
+    $('#qadd').addEventListener('change', function () {
+      var it = M.items.filter(function (i) { return i.id === $('#qadd').value; })[0];
+      if (it) { Q.lines.push(lineFrom(it)); drawLines(); } $('#qadd').value = '';
+    });
+    $('#qblank').addEventListener('click', function () { Q.lines.push({ item_id: '', section: 'supply', name: '', size: '', qty: '', p_rate: '', rate: '', gst: 18, lump: 0, amount: '' }); drawLines(); });
+    $('#qup').addEventListener('click', function () { $('#qfile').click(); });
+    $('#qfile').addEventListener('change', function (e) {
+      var file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      var btn = $('#qup'), q = Q; btn.disabled = true; flash($('#qmsg'), 'Reading the file… this can take a minute.', 'info');
+      readFile(file, true).then(function (x) {
+        if (q !== Q || !document.body.contains(btn)) return;
+        var added = 0;
+        x.items.forEach(function (i) {
+          var it = M.items.filter(function (m) { return m.id === i.item_id; })[0], l;
+          if (it) l = lineFrom(it);
+          else { added++; l = { item_id: '', section: 'supply', name: i.name || i.description, size: i.size, p_rate: i.rate || '', rate: i.rate ? sell(i.rate, 'supply') : '', gst: 18, lump: 0, amount: '' }; }
+          l.qty = i.quantity || ''; Q.lines.push(l);
+        });
+        drawLines(); btn.disabled = false;
+        flash($('#qmsg'), x.items.length + ' items read, ' + added + ' not in the master list (marked NEW). Check every line. ' + x.warnings.join(' '), 'warn');
+      }).catch(function (er) { btn.disabled = false; flash($('#qmsg'), er.message); });
+    });
+    $('#qsave').addEventListener('click', function () {
+      var b = $('#qsave'); b.disabled = true; b.textContent = 'Saving…'; flash($('#qerr'), '');
+      call('saveQuote', Q).then(function (r) { viewQuote(r.id); }).catch(function (er) { b.disabled = false; b.textContent = 'Save quotation'; flash($('#qerr'), er.message); });
+    });
+    [['#qx', 'quoteXlsx'], ['#qp', 'quotePdf']].forEach(function (p) {
+      var b = $(p[0]); if (!b) return;
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        call(p[1], { id: Q.id }).then(function (r) { download(r.base64, r.mime || XMIME, r.name); }).catch(function (er) { flash($('#qerr'), er.message); }).then(function () { b.disabled = false; });
+      });
+    });
+  }
+
+  function amountOf(l) { return l.lump ? Number(l.amount) || 0 : round2((Number(l.qty) || 0) * (Number(l.rate) || 0)); }
+  function totals() {
+    var t = 0; Q.lines.forEach(function (l) { t += amountOf(l) * (1 + (Number(l.gst) || 0) / 100); });
+    $('#qtot').textContent = 'Grand total with GST: ' + inr(t);
+  }
+  function drawLines() {
+    var html = '';
+    [['supply', 'Supply and fitting'], ['pump', 'Pumping system']].forEach(function (sec) {
+      var rows = Q.lines.map(function (l, n) {
+        if (l.section !== sec[0]) return '';
+        return '<tr data-n="' + n + '"><td>' + inp('name', l.name, 260) + (l.item_id ? '' : '<span class="badge b-on_hold">NEW</span>') + '</td><td>' + inp('size', l.size, 80) + '</td>' +
+          '<td>' + (l.lump ? 'lump sum' : inp('qty', l.qty, 70, 1)) + '</td><td>' + (l.lump ? '' : inp('p_rate', l.p_rate, 90, 1)) + '</td><td>' + (l.lump ? '' : inp('rate', l.rate, 90, 1)) + '</td>' +
+          '<td>' + (l.lump ? inp('amount', l.amount, 100, 1, l.last ? 'last ' + l.last : 'amount') : '<b data-amt>' + inr(amountOf(l)) + '</b>') + '</td><td>' + inp('gst', l.gst, 55, 1) + '</td>' +
+          '<td><button class="link" data-del="' + n + '">✕</button></td></tr>';
+      }).join('');
+      if (rows) html += '<h2 style="margin-top:12px">' + sec[1] + '</h2><div class="tw"><table><tr><th>Description</th><th>Size</th><th>Qty</th><th>Purchase ₹</th><th>Selling ₹</th><th>Total</th><th>GST%</th><th></th></tr>' + rows + '</table></div>';
+    });
+    var box = $('#qlines'); box.innerHTML = html || '<p class="muted">Upload a file or add items.</p>';
+    box.oninput = function (e) {
+      var tr = e.target.closest('tr[data-n]'), k = e.target.dataset.k; if (!tr || !k) return;
+      var l = Q.lines[tr.dataset.n]; l[k] = e.target.value;
+      if (k === 'p_rate') { l.weight = 0; l.fixed = 0; l.rate = sell(Number(l.p_rate) || 0, l.section); $('[data-k="rate"]', tr).value = l.rate || ''; }
+      if (k === 'rate') l.fixed = Number(l.rate) || 0;
+      var a = $('[data-amt]', tr); if (a) a.textContent = inr(amountOf(l));
+      totals();
+    };
+    box.onclick = function (e) { var b = e.target.closest('[data-del]'); if (b) { Q.lines.splice(b.dataset.del, 1); drawLines(); } };
+    totals();
+  }
+
+  function viewItems() {
+    loading('items');
+    call('master').then(function (m) {
+      M = m;
+      var rows = m.items.map(function (i, n) {
+        return '<tr data-n="' + n + '"><td>' + inp('name', i.name, 280) + '</td><td>' + inp('size', i.size, 90) + '</td><td>' + (i.lump ? 'lump sum' : i.weight_kg ? inr(cost(i, m.settings.kg_rate)) + '<div class="muted">' + i.weight_kg + ' kg</div>' : inp('p_rate', i.p_rate, 90, 1)) + '</td>' +
+          '<td>' + (i.lump ? inp('last_amount', i.last_amount, 100, 1) : inp('s_rate', i.s_rate, 90, 1, 'auto')) + '</td><td>' + inp('gst', i.gst, 55, 1) + '</td><td><button class="ghost" data-save>Save</button></td></tr>';
+      }).join('');
+      shell('items', '<h1>Master item list (' + m.items.length + ')</h1>' +
+        '<div class="card"><div class="grid3"><div><label>Pipe ₹ per kg</label><input id="skg" type="number" value="' + m.settings.kg_rate + '"></div><div><label>Profit % items</label><input id="smk" type="number" value="' + m.settings.markup + '"></div><div><label>Profit % pumps</label><input id="spm" type="number" value="' + m.settings.pump_markup + '"></div></div>' +
+        '<div class="row" style="justify-content:flex-start;margin-top:8px"><button id="sset">Save rates</button><input id="pfile" type="file" hidden accept="' + QACC + '"><button class="ghost" id="pup">Upload supplier price list</button></div><div id="imsg"></div></div>' +
+        '<div class="card tw"><table><tr><th>Item</th><th>Size</th><th>Purchase ₹</th><th>Fixed selling ₹ / last amount</th><th>GST%</th><th></th></tr>' + rows + '</table></div>');
+      $('#view').onclick = function (e) {
+        var b = e.target.closest('[data-save]'); if (!b) return;
+        var tr = b.closest('tr'), i = m.items[tr.dataset.n];
+        tr.querySelectorAll('[data-k]').forEach(function (el) { i[el.dataset.k] = el.value; });
+        b.disabled = true;
+        call('saveItem', i).then(function () { b.textContent = 'Saved'; b.disabled = false; }).catch(function (er) { b.disabled = false; flash($('#imsg'), er.message); });
+      };
+      $('#sset').addEventListener('click', function () {
+        call('saveSettings', { kg_rate: $('#skg').value, markup: $('#smk').value, pump_markup: $('#spm').value }).then(viewItems).catch(function (er) { flash($('#imsg'), er.message); });
+      });
+      $('#pup').addEventListener('click', function () { $('#pfile').click(); });
+      $('#pfile').addEventListener('change', function (e) {
+        var file = e.target.files[0]; e.target.value = ''; if (!file) return;
+        flash($('#imsg'), 'Reading the price list…', 'info');
+        readFile(file, true).then(function (x) {
+          var lines = x.items.filter(function (i) { return i.rate; });
+          $('#imsg').innerHTML = '<div class="msg warn">Check the new purchase rates, then apply.<ul>' + lines.map(function (i) {
+            var it = m.items.filter(function (t) { return t.id === i.item_id; })[0];
+            return '<li>' + esc(it ? it.name + ' ' + it.size + ': ' + cost(it, m.settings.kg_rate) + ' → ' + i.rate : 'NEW: ' + (i.name || i.description) + ' ' + i.size + ': ' + i.rate) + '</li>';
+          }).join('') + '</ul></div><button id="apl">Apply these rates</button>';
+          $('#apl').addEventListener('click', function () {
+            $('#apl').disabled = true;
+            call('applyPrices', { lines: lines.map(function (i) { return { item_id: i.item_id, name: i.name || i.description, size: i.size, rate: i.rate }; }) }).then(viewItems).catch(function (er) { flash($('#imsg'), er.message); });
+          });
+        }).catch(function (er) { flash($('#imsg'), er.message); });
+      });
+    }).catch(function (e) { fail('items', e); });
   }
 
   // ---------- start
