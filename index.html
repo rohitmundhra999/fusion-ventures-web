@@ -410,6 +410,7 @@
     return { item_id: it.id, section: it.section, name: it.name, size: it.size, qty: '', p_rate: p, rate: it.s_rate || sell(p, it.section), fixed: it.s_rate, weight: it.weight_kg,
       gst: it.gst, lump: it.lump, amount: '', last: it.last_amount };
   }
+  function pct(l) { var p = Number(l.p_rate) || 0, r = Number(l.rate) || 0; return p && r ? Math.round((r / p - 1) * 1000) / 10 : ''; }
   function reprice() { Q.lines.forEach(function (l) { if (l.lump) return; if (l.weight) l.p_rate = round2(l.weight * Q.kg_rate); if (!l.fixed && l.p_rate) l.rate = sell(l.p_rate, l.section); }); }
 
   function viewQuotes() {
@@ -492,18 +493,25 @@
       var rows = Q.lines.map(function (l, n) {
         if (l.section !== sec[0]) return '';
         return '<tr data-n="' + n + '"><td>' + inp('name', l.name, 260) + (l.item_id ? '' : '<span class="badge b-on_hold">NEW</span>') + '</td><td>' + inp('size', l.size, 80) + '</td>' +
-          '<td>' + (l.lump ? 'lump sum' : inp('qty', l.qty, 70, 1)) + '</td><td>' + (l.lump ? '' : inp('p_rate', l.p_rate, 90, 1)) + '</td><td>' + (l.lump ? '' : inp('rate', l.rate, 90, 1)) + '</td>' +
+          '<td>' + (l.lump ? 'lump sum' : inp('qty', l.qty, 70, 1)) + '</td><td>' + (l.lump ? '' : inp('p_rate', l.p_rate, 90, 1)) + '</td><td>' + (l.lump ? '' : '<input data-k="pct" type="number" step="any" value="' + pct(l) + '" ' + (l.p_rate ? '' : 'disabled placeholder="-" ') + CELL + 'width:70px">') + '</td><td>' + (l.lump ? '' : inp('rate', l.rate, 90, 1)) + '</td>' +
           '<td>' + (l.lump ? inp('amount', l.amount, 100, 1, l.last ? 'last ' + l.last : 'amount') : '<b data-amt>' + inr(amountOf(l)) + '</b>') + '</td><td>' + inp('gst', l.gst, 55, 1) + '</td>' +
           '<td><button class="link" data-del="' + n + '">✕</button></td></tr>';
       }).join('');
-      if (rows) html += '<h2 style="margin-top:12px">' + sec[1] + '</h2><div class="tw"><table><tr><th>Description</th><th>Size</th><th>Qty</th><th>Purchase ₹</th><th>Selling ₹</th><th>Total</th><th>GST%</th><th></th></tr>' + rows + '</table></div>';
+      if (rows) html += '<h2 style="margin-top:12px">' + sec[1] + '</h2><div class="tw"><table><tr><th>Description</th><th>Size</th><th>Qty</th><th>Purchase ₹</th><th>Profit %</th><th>Selling ₹</th><th>Total</th><th>GST%</th><th></th></tr>' + rows + '</table></div>';
     });
     var box = $('#qlines'); box.innerHTML = html || '<p class="muted">Upload a file or add items.</p>';
     box.oninput = function (e) {
       var tr = e.target.closest('tr[data-n]'), k = e.target.dataset.k; if (!tr || !k) return;
-      var l = Q.lines[tr.dataset.n]; l[k] = e.target.value;
-      if (k === 'p_rate') { l.weight = 0; l.fixed = 0; l.rate = sell(Number(l.p_rate) || 0, l.section); $('[data-k="rate"]', tr).value = l.rate || ''; }
+      var l = Q.lines[tr.dataset.n], before = pct(l), pc = $('[data-k="pct"]', tr);
+      if (k === 'pct') { l.rate = Math.round((Number(l.p_rate) || 0) * (1 + (Number(e.target.value) || 0) / 100)); l.fixed = l.rate; $('[data-k="rate"]', tr).value = l.rate || ''; }
+      else l[k] = e.target.value;
+      if (k === 'p_rate') { // keep this line's own profit %
+        var p = Number(l.p_rate) || 0; l.weight = 0;
+        l.rate = !p ? '' : before === '' ? sell(p, l.section) : Math.round(p * (1 + before / 100)); l.fixed = l.rate;
+        $('[data-k="rate"]', tr).value = l.rate || '';
+      }
       if (k === 'rate') l.fixed = Number(l.rate) || 0;
+      if (pc && k !== 'pct') { pc.value = pct(l); pc.disabled = !Number(l.p_rate); }
       var a = $('[data-amt]', tr); if (a) a.textContent = inr(amountOf(l));
       totals();
     };
