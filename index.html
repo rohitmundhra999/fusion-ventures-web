@@ -483,7 +483,7 @@
       '<div id="qmsg"></div><div id="qlines"></div><div id="qheld"></div></div>' +
       '<div class="card"><label>Terms &amp; conditions</label><textarea data-h="terms" rows="6">' + esc(Q.terms) + '</textarea></div>' +
       '<div class="card"><div id="qtot" class="big right"></div><div id="qerr"></div><div class="row" style="justify-content:flex-end;margin-top:8px"><button id="qsave">Save quotation</button>' +
-      (Q.id ? '<button class="ghost" id="qx">Excel (for you)</button><button class="ghost" id="qp">PDF (for client)</button>' : '') + '</div></div>');
+      (Q.id ? '<button class="ghost" id="qx">Excel (for you)</button><input id="qxfile" type="file" hidden accept=".xlsx"><button class="ghost" id="qxup">Upload edited Excel</button><button class="ghost" id="qp">PDF (for client)</button>' : '') + '</div></div>');
     drawLines(); drawHeld();
     document.querySelectorAll('[data-h]').forEach(function (el) {
       el.addEventListener('change', function () { Q[el.dataset.h] = el.value; if (/markup|kg_rate/.test(el.dataset.h)) { reprice(); drawLines(); } });
@@ -518,12 +518,36 @@
       var b = $('#qsave'); b.disabled = true; b.textContent = 'Saving…'; flash($('#qerr'), '');
       call('saveQuote', Q).then(function (r) { Q.id = r.id; keepHeld(); viewQuote(r.id); }).catch(function (er) { b.disabled = false; b.textContent = 'Save quotation'; flash($('#qerr'), er.message); });
     });
+    if (Q.id) {
+      $('#qxup').addEventListener('click', function () { $('#qxfile').click(); });
+      $('#qxfile').addEventListener('change', function (e) {
+        var file = e.target.files[0], b = $('#qxup'), q = Q; e.target.value = ''; if (!file) return;
+        b.disabled = $('#qsave').disabled = true; flash($('#qerr'), 'Reading the edited Excel…', 'info');
+        readB64(file).then(function (x) { return call('quoteImport', { base64: x }); }).then(function (rows) {
+          if (q !== Q || !document.body.contains(b)) return;
+          applyRows(rows); drawLines(); flash($('#qerr'), rows.length + ' items loaded from the Excel. Check them, then press Save quotation.', 'warn');
+        }).catch(function (er) { flash($('#qerr'), er.message); }).then(function () { b.disabled = $('#qsave').disabled = false; });
+      });
+    }
     [['#qx', 'quoteXlsx'], ['#qp', 'quotePdf']].forEach(function (p) {
       var b = $(p[0]); if (!b) return;
       b.addEventListener('click', function () {
         b.disabled = true;
         call(p[1], { id: Q.id }).then(function (r) { download(r.base64, r.mime || XMIME, r.name); }).catch(function (er) { flash($('#qerr'), er.message); }).then(function () { b.disabled = false; });
       });
+    });
+  }
+
+  // Rows of the edited Excel replace the quotation lines; a matching line keeps its master-list link.
+  function applyRows(rows) {
+    var left = Q.lines.slice();
+    Q.lines = rows.map(function (r) {
+      var n = left.findIndex(function (l) { return l.section === r.section && nameKey(l) === nameKey(r); });
+      var l = n < 0 ? { item_id: '', lump: r.qty === '' && r.rate === '' ? 1 : 0, amount: '' } : left.splice(n, 1)[0];
+      if (l.weight && Number(l.p_rate) !== Number(r.p_rate)) l.weight = 0;
+      l.section = r.section; l.name = r.name; l.size = r.size; l.gst = r.gst === '' ? 18 : r.gst;
+      if (l.lump) l.amount = r.total; else { l.qty = r.qty; l.p_rate = r.p_rate; l.rate = r.rate; }
+      return l;
     });
   }
 
