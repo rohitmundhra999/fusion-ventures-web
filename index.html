@@ -523,9 +523,9 @@
       $('#qxfile').addEventListener('change', function (e) {
         var file = e.target.files[0], b = $('#qxup'), q = Q; e.target.value = ''; if (!file) return;
         b.disabled = $('#qsave').disabled = true; flash($('#qerr'), 'Reading the edited Excel…', 'info');
-        readB64(file).then(function (x) { return call('quoteImport', { base64: x }); }).then(function (rows) {
+        readB64(file).then(function (x) { return call('quoteImport', { base64: x }); }).then(function (r) {
           if (q !== Q || !document.body.contains(b)) return;
-          applyRows(rows); drawLines(); flash($('#qerr'), rows.length + ' items loaded from the Excel. Check them, then press Save quotation.', 'warn');
+          applyRows(r); viewInputs(); drawLines(); flash($('#qerr'), r.rows.length + ' items loaded from the Excel. Check them, then press Save quotation.', 'warn');
         }).catch(function (er) { flash($('#qerr'), er.message); }).then(function () { b.disabled = $('#qsave').disabled = false; });
       });
     }
@@ -539,12 +539,14 @@
   }
 
   // Rows of the edited Excel replace the quotation lines; a matching line keeps its master-list link.
-  function applyRows(rows) {
+  function viewInputs() { ['markup', 'pump_markup', 'kg_rate'].forEach(function (k) { $('[data-h="' + k + '"]').value = Q[k]; }); }
+  function applyRows(x) {
+    ['markup', 'pump_markup', 'kg_rate'].forEach(function (k) { if (x[k] !== '') Q[k] = x[k]; });
     var left = Q.lines.slice();
-    Q.lines = rows.map(function (r) {
+    Q.lines = x.rows.map(function (r) {
       var n = left.findIndex(function (l) { return l.section === r.section && nameKey(l) === nameKey(r); });
       var l = n < 0 ? { item_id: '', lump: r.qty === '' && r.rate === '' ? 1 : 0, amount: '' } : left.splice(n, 1)[0];
-      if (l.weight && Number(l.p_rate) !== Number(r.p_rate)) l.weight = 0;
+      if (l.weight && round2(l.weight * Q.kg_rate) !== Number(r.p_rate)) l.weight = 0;
       l.section = r.section; l.name = r.name; l.size = r.size; l.gst = r.gst === '' ? 18 : r.gst;
       if (l.lump) l.amount = r.total; else { l.qty = r.qty; l.p_rate = r.p_rate; l.rate = r.rate; }
       return l;
